@@ -1,4 +1,6 @@
 from urllib.parse import quote
+
+from fastapi import HTTPException
 from auxilary import require_env
 import requests
 import logging
@@ -45,7 +47,21 @@ def get_nifti_extension(filename):
 
     raise ValueError("Only NIfTI files are supported")
 
-def upload_scan(conn, image_file, project, subject, experiment, proxy=None):
+def upload_scan(conn, image_file, project, project_id, user_id,
+                subject, experiment, proxy=None):
+    with conn.transaction():
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT 1
+                FROM project
+                WHERE id = %s AND user_id = %s
+            """, (project_id, user_id))
+
+            if cur.fetchone() is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Project not found"
+    )
     with requests.Session() as session:
         session.auth = (username, password)
 
@@ -90,7 +106,7 @@ def upload_scan(conn, image_file, project, subject, experiment, proxy=None):
         )
         response.raise_for_status()
 
-        image_id = store_image_in_db(conn, project,
+        image_id = store_image_in_db(conn, project_id, project,
             subject, experiment, scan_id, filename, "NIFTI")
 
         LOG.info(
@@ -104,17 +120,47 @@ def upload_scan(conn, image_file, project, subject, experiment, proxy=None):
             "filename": filename
         }
 
-def store_image_in_db(conn, project, subject, experiment,
-                      scan, filename, resource):
+def store_image_in_db(
+    conn,
+    project_id,
+    project,
+    subject,
+    experiment,
+    scan,
+    filename,
+    resource,
+):
     with conn.transaction():
         with conn.cursor() as cur:
             cur.execute("""
                 INSERT INTO medical_image (
-                    xnat_project_id, xnat_subject_id, xnat_experiment_id,
-                    xnat_scan_id, xnat_resource_label, xnat_file_name,
-                    modality, image_format, metadata
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING id
-            """, (project, subject, experiment, str(scan), resource,
-                  filename, "CT", "NIFTI", Jsonb({})))
+                    project_id,
+                    xnat_project_id,
+                    xnat_subject_id,
+                    xnat_experiment_id,
+                    xnat_scan_id,
+                    xnat_resource_label,
+                    xnat_file_name,
+                    modality,
+                    image_format,
+                    metadata
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s, %s
+                )
+                RETURNING id;
+            """, (
+                project_id,
+                project,
+                subject,
+                experiment,
+                str(scan),
+                resource,
+                filename,
+                "CT",
+                "NIFTI",
+                Jsonb({})
+            ))
+
             return cur.fetchone()[0]
