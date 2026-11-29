@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 import requests
-from auxilary import require_env
+from auxilary import require_env, build_xnat_file_url
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
@@ -296,9 +296,6 @@ def write_radiomics_to_db(conn, features, segmentation_id, extraction_config=Non
     return radiomics_id, payload["feature_vector"]
 
 
-def extract_scan_name(scan_url: str):
-    return unquote(Path(urlsplit(scan_url).path).name)
-
 def download_file(session, scan_url, scan_path):
     with session.get(
         scan_url, stream=True, timeout=(30, 300)
@@ -321,15 +318,22 @@ def download_file(session, scan_url, scan_path):
         scan_path.stat().st_size
     )
 
-def extract_radiomics(conn, proxy, scan_url, segmentation_url, segmentation_id):
+def extract_radiomics(conn, proxy, scan_name, segmentation_name, segmentation_id,
+                      project, subject, experiment, scan,
+                      image_resource, segmentation_resource):
     
     extractor = featureextractor.RadiomicsFeatureExtractor()
 
     with TemporaryDirectory() as directory:
         temp_dir = Path(directory)
 
-        scan_path = temp_dir / extract_scan_name(scan_url)
-        segment_path = temp_dir / extract_scan_name(segmentation_url)
+        scan_path = temp_dir / scan_name
+        segment_path = temp_dir / segmentation_name
+
+        scan_url = build_xnat_file_url(project, subject, experiment, 
+                                       scan, image_resource, scan_name)
+        segmentation_url = build_xnat_file_url(project, subject, experiment,
+                                               scan, segmentation_resource, segmentation_name)
 
         with requests.Session() as session:
             session.auth = (username, password)

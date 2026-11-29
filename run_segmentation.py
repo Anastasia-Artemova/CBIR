@@ -93,7 +93,7 @@ def run_segmentation(
     scan, input_file, image_id, conn,
     segmentation_model_name="CLIP-Driven-Universal-Model",
     segmentation_model_version="1.0",
-    model_configuration=None
+    model_configuration=None,
 ):
     input_file_name = get_prediction_filename(input_file)
 
