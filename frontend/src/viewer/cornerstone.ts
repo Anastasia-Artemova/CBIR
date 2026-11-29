@@ -2,7 +2,16 @@ import { RenderingEngine, imageLoader, init as coreInit, metaData } from '@corne
 import dicomImageLoader, { init as dicomImageLoaderInit } from '@cornerstonejs/dicom-image-loader'
 import { cornerstoneNiftiImageLoader } from '@cornerstonejs/nifti-volume-loader'
 import { createNiftiImageIdsAndCacheMetadata } from '@cornerstonejs/nifti-volume-loader'
-import { PanTool, StackScrollTool, WindowLevelTool, ZoomTool, addTool, init as toolsInit } from '@cornerstonejs/tools'
+import {
+  Enums as ToolEnums,
+  PanTool,
+  StackScrollTool,
+  WindowLevelTool,
+  ZoomTool,
+  addTool,
+  init as toolsInit,
+  segmentation,
+} from '@cornerstonejs/tools'
 
 let initialized = false
 let renderingEngine: RenderingEngine | null = null
@@ -111,4 +120,41 @@ async function niftiImageIds(file: File): Promise<LoadedStack> {
     throw new Error('This file does not look like a valid NIfTI image.')
   }
   return { imageIds, release: () => URL.revokeObjectURL(url) }
+}
+
+// Draws a segmentation mask 
+export async function addMaskOverlay(viewportId: string, scanImageIds: string[], maskFile: File) {
+  const maskStack = await niftiImageIds(maskFile)
+  if (maskStack.imageIds.length !== scanImageIds.length) {
+    maskStack.release()
+    throw new Error('The mask and the scan have a different number of slices.')
+  }
+
+  const labelmaps = imageLoader.createAndCacheDerivedLabelmapImages(scanImageIds)
+
+  const maskImages = await Promise.all(maskStack.imageIds.map((id) => imageLoader.loadAndCacheImage(id)))
+  for (let i = 0; i < labelmaps.length; i++) {
+    const from = maskImages[i].getPixelData()
+    const to = labelmaps[i].getPixelData()
+    for (let j = 0; j < to.length; j++) {
+      to[j] = from[j] > 0 ? 1 : 0
+    }
+  }
+
+  const segmentationId = 'mask-' + viewportId
+  segmentation.addSegmentations([
+    {
+      segmentationId: segmentationId,
+      representation: {
+        type: ToolEnums.SegmentationRepresentations.Labelmap,
+        data: { imageIds: labelmaps.map((image) => image.imageId) },
+      },
+    },
+  ])
+  await segmentation.addLabelmapRepresentationToViewport(viewportId, [{ segmentationId: segmentationId }])
+
+  return () => {
+    segmentation.removeSegmentation(segmentationId)
+    maskStack.release()
+  }
 }

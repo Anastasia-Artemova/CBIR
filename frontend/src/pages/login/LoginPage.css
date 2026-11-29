@@ -4,7 +4,7 @@
   min-height: 100vh;
 }
 
-/* Left panel: a stylised axial slice with a segmented lesion. */
+/* Left panel */
 .login__panel {
   position: relative;
   display: flex;
@@ -214,6 +214,25 @@
   color: var(--ink-soft);
   font-size: 14px;
   text-align: center;
+}
+
+.login__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login__success {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--page);
+  font-size: 14px;
 }
 
 @media (max-width: 800px) {

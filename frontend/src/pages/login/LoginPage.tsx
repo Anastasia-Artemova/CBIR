@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { ApiError } from '../../api/client'
 import { useAuth } from '../../auth/session'
+import { RegisterForm } from './RegisterForm'
 import './LoginPage.css'
 
 export function LoginPage() {
   const { login } = useAuth()
-  const [email, setEmail] = useState('')
+  const [mode, setMode] = useState<'login' | 'register'>('login') // which form is shown
+  const [message, setMessage] = useState('') // e.g. "Account created"
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -13,22 +15,27 @@ export function LoginPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!email.trim() || !password) {
-      setError('Enter your email and password.')
+    if (!username.trim() || !password) {
+      setError('Enter your username and password.')
       return
     }
     setSubmitting(true)
     setError(null)
     try {
-      await login({ email: email.trim(), password })
+      await login({ username: username.trim(), password })
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        setError('Incorrect email or password.')
-      } else {
-        setError(err instanceof Error ? err.message : 'Sign-in failed. Try again.')
-      }
+      setError(err instanceof Error ? err.message : 'Sign-in failed. Try again.')
       setSubmitting(false)
     }
+  }
+
+  // called by RegisterForm after the account was created
+  function handleCreated(newUsername: string) {
+    setUsername(newUsername)
+    setPassword('')
+    setError(null)
+    setMessage('Account created. You can sign in now.')
+    setMode('login')
   }
 
   return (
@@ -51,55 +58,74 @@ export function LoginPage() {
       </aside>
 
       <main className="login__main">
-        <form className="login__form" onSubmit={handleSubmit} noValidate>
-          <h1>Sign in</h1>
-          <p className="login__subtitle">Access is limited to authorised accounts.</p>
+        {mode === 'register' && <RegisterForm onCreated={handleCreated} onCancel={() => setMode('login')} />}
 
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={submitting}
-              autoFocus
-            />
-          </label>
+        {mode === 'login' && (
+          <form className="login__form" onSubmit={handleSubmit} noValidate>
+            <h1>Sign in</h1>
+            <p className="login__subtitle">Sign in with your account.</p>
 
-          <label className="field">
-            <span>Password</span>
-            <div className="field__password">
+            {message !== '' && <p className="login__success">{message}</p>}
+
+            <label className="field">
+              <span>Username</span>
               <input
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                type="text"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 disabled={submitting}
+                autoFocus
               />
+            </label>
+
+            <label className="field">
+              <span>Password</span>
+              <div className="field__password">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={submitting}
+                />
+                <button
+                  type="button"
+                  className="field__toggle"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </label>
+
+            {error && (
+              <p className="login__error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button type="submit" className="login__submit" disabled={submitting}>
+              {submitting ? 'Signing in…' : 'Sign in'}
+            </button>
+
+            <p className="login__note">
+              No account yet?{' '}
               <button
                 type="button"
-                className="field__toggle"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="login__link"
+                onClick={() => {
+                  setMessage('')
+                  setError(null)
+                  setMode('register')
+                }}
               >
-                {showPassword ? 'Hide' : 'Show'}
+                Create account
               </button>
-            </div>
-          </label>
-
-          {error && (
-            <p className="login__error" role="alert">
-              {error}
             </p>
-          )}
-
-          <button type="submit" className="login__submit" disabled={submitting}>
-            {submitting ? 'Signing in…' : 'Sign in'}
-          </button>
-
-          <p className="login__note">No account? Ask your administrator for access.</p>
-        </form>
+          </form>
+        )}
       </main>
     </div>
   )

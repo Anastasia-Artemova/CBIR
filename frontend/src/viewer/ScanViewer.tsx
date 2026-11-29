@@ -8,12 +8,15 @@ import {
   WindowLevelTool,
   ZoomTool,
 } from '@cornerstonejs/tools'
-import { RENDERING_ENGINE_ID, getRenderingEngine, imageIdsForLocalScan, type LocalScan } from './cornerstone'
+import { RENDERING_ENGINE_ID, addMaskOverlay, getRenderingEngine, imageIdsForLocalScan, type LocalScan } from './cornerstone'
 import './ScanViewer.css'
 
-type Props = { scan: LocalScan }
+type Props = {
+  scan: LocalScan
+  mask?: File | null 
+}
 
-export function ScanViewer({ scan }: Props) {
+export function ScanViewer({ scan, mask }: Props) {
   const elementRef = useRef<HTMLDivElement>(null)
   const reactId = useId().replace(/[^a-zA-Z0-9]/g, '')
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -25,6 +28,7 @@ export function ScanViewer({ scan }: Props) {
     if (!element) return
     let cancelled = false
     let release: (() => void) | undefined
+    let removeMask: (() => void) | undefined
     const viewportId = `viewport-${reactId}`
     const toolGroupId = `tools-${reactId}`
 
@@ -60,6 +64,10 @@ export function ScanViewer({ scan }: Props) {
         const middle = Math.floor(stack.imageIds.length / 2)
         await viewport.setStack(stack.imageIds, middle)
         if (cancelled) return
+        if (mask) {
+          removeMask = await addMaskOverlay(viewportId, stack.imageIds, mask)
+          if (cancelled) return
+        }
         viewport.render()
         onSliceChange()
         setState('ready')
@@ -77,11 +85,12 @@ export function ScanViewer({ scan }: Props) {
       cancelled = true
       resizeObserver.disconnect()
       element.removeEventListener(Enums.Events.STACK_NEW_IMAGE, onSliceChange)
+      removeMask?.()
       ToolGroupManager.destroyToolGroup(toolGroupId)
       engine.disableElement(viewportId)
       release?.()
     }
-  }, [scan, reactId])
+  }, [scan, mask, reactId])
 
   return (
     <div className="scan-viewer">

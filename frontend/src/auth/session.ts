@@ -1,8 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { Credentials, LoginResponse, User } from '../api/auth'
 
-// saved login (sessionStorage)
-
 const STORAGE_KEY = 'radiomics.session'
 
 export function readSession(): LoginResponse | null {
@@ -32,8 +30,6 @@ export function expireSession() {
 export function getToken(): string | null {
   return readSession()?.token ?? null
 }
-
-// shared login state for React components
 
 export type AuthContextValue = {
   user: User | null
