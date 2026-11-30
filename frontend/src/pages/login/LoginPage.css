@@ -1,10 +1,11 @@
+/* Login page */
 .login {
   display: grid;
   grid-template-columns: minmax(320px, 5fr) 7fr;
   min-height: 100vh;
 }
 
-/* Left panel: a stylised axial slice with a segmented lesion. */
+/* Left panel */
 .login__panel {
   position: relative;
   display: flex;
@@ -82,12 +83,12 @@
 .login__tagline {
   max-width: 34ch;
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.55;
   z-index: 1;
 }
 
-/* Right side: the form. */
+/* Form */
 .login__main {
   display: flex;
   align-items: center;
@@ -102,7 +103,7 @@
 
 .login__form h1 {
   margin: 0 0 6px;
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -120,7 +121,7 @@
 .field > span {
   display: block;
   margin-bottom: 6px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
 }
 
@@ -163,7 +164,7 @@
   border-radius: 4px;
   background: transparent;
   color: var(--accent);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -179,7 +180,7 @@
   border-radius: 6px;
   background: var(--danger-bg);
   color: var(--danger);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .login__submit {
@@ -212,8 +213,27 @@
 .login__note {
   margin: 16px 0 0;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 16px;
   text-align: center;
+}
+
+.login__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login__success {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--page);
+  font-size: 16px;
 }
 
 @media (max-width: 800px) {

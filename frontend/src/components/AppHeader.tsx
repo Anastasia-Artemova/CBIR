@@ -10,7 +10,7 @@ export function AppHeader() {
         Radiomics Workbench
       </div>
       <div className="app-header__user">
-        <span>{user?.fullName}</span>
+        <span>{user?.username}</span>
         <button type="button" onClick={logout}>
           Sign out
         </button>
