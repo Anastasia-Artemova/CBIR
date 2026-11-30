@@ -1,4 +1,5 @@
 from fastapi import Depends, Form, HTTPException
+from fastapi.responses import StreamingResponse
 from psycopg import Connection
 from psycopg.rows import dict_row
 from urllib.parse import quote
@@ -81,6 +82,81 @@ def verify_xnat_child(parent_path: str, child_id: str, identifier_keys: tuple[st
     raise HTTPException(
         status_code=404,
         detail="Resource not found"
+    )
+
+def stream_xnat_file(
+    project,
+    subject,
+    experiment,
+    scan,
+    resource,
+    filename
+):
+    url = (
+        f"{base_url}/data/projects/{quote(project, safe='')}"
+        f"/subjects/{quote(subject, safe='')}"
+        f"/experiments/{quote(experiment, safe='')}"
+        f"/scans/{quote(str(scan), safe='')}"
+        f"/resources/{quote(resource, safe='')}"
+        f"/files/{quote(filename, safe='')}"
+    )
+
+    session = requests.Session()
+    session.auth = (username, password)
+
+    try:
+        response = session.get(
+            url,
+            stream=True,
+            timeout=(30, 300),
+            allow_redirects=False
+        )
+
+        if response.status_code == 404:
+            response.close()
+            raise HTTPException(
+                status_code=404,
+                detail="File not found in XNAT"
+            )
+
+        if response.status_code != 200:
+            response.close()
+            raise HTTPException(
+                status_code=502,
+                detail="XNAT file retrieval failed"
+            )
+
+    except requests.RequestException as exc:
+        session.close()
+
+        raise HTTPException(
+            status_code=502,
+            detail="Failed to retrieve file from XNAT"
+        ) from exc
+
+    except Exception:
+        session.close()
+        raise
+
+    def generate():
+        try:
+            yield from response.iter_content(
+                chunk_size=1024 * 1024
+            )
+        finally:
+            response.close()
+            session.close()
+
+    return StreamingResponse(
+        generate(),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": (
+                f"inline; filename*=UTF-8''"
+                f"{quote(filename, safe='')}"
+            ),
+            "Cache-Control": "private, no-store"
+        }
     )
 
 
@@ -498,3 +574,83 @@ def get_image_segmentations(
         """, (image["id"],))
 
         return cur.fetchall()
+
+@router.get(
+    "/get_image_file",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "description": "Original NIfTI image",
+            "content": {
+                "application/octet-stream": {
+                    "schema": {
+                        "type": "string",
+                        "format": "binary"
+                    }
+                }
+            }
+        }
+    }
+)
+def get_image_file(
+    image_id: int,
+    conn: Connection = Depends(get_connection),
+    current_user: dict = Depends(get_current_user)
+):
+    image = get_accessible_image(
+        conn,
+        image_id,
+        current_user["id"]
+    )
+
+    return stream_xnat_file(
+        project=image["xnat_project_id"],
+        subject=image["xnat_subject_id"],
+        experiment=image["xnat_experiment_id"],
+        scan=image["xnat_scan_id"],
+        resource=image["xnat_resource_label"],
+        filename=image["xnat_file_name"]
+    )
+
+@router.get(
+    "/get_segmentation_file",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "description": "NIfTI segmentation mask",
+            "content": {
+                "application/octet-stream": {
+                    "schema": {
+                        "type": "string",
+                        "format": "binary"
+                    }
+                }
+            }
+        }
+    }
+)
+def get_segmentation_file(
+    segmentation_id: int,
+    conn: Connection = Depends(get_connection),
+    current_user: dict = Depends(get_current_user)
+):
+    segmentation = get_accessible_segmentation(
+        conn,
+        segmentation_id,
+        current_user["id"]
+    )
+
+    image = get_accessible_image(
+        conn,
+        segmentation["medical_image_id"],
+        current_user["id"]
+    )
+
+    return stream_xnat_file(
+        project=image["xnat_project_id"],
+        subject=image["xnat_subject_id"],
+        experiment=image["xnat_experiment_id"],
+        scan=image["xnat_scan_id"],
+        resource=segmentation["mask_xnat_resource_label"],
+        filename=segmentation["mask_xnat_file_name"]
+    )
