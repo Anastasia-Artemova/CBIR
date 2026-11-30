@@ -1,4 +1,4 @@
-import { getJson, postForm } from './backend'
+import { getFile, getJson, postForm } from './backend'
 
 export type Project = {
   id: number
@@ -77,4 +77,12 @@ export function getScanImages(
 
 export function getImageSegmentations(imageId: number): Promise<SavedSegmentation[]> {
   return getJson('/project/get_image_segmentations?image_id=' + imageId)
+}
+
+export function downloadImageFile(imageId: number, filename: string) {
+  return getFile('/project/get_image_file?image_id=' + imageId, filename)
+}
+
+export function downloadSegmentationFile(segmentationId: number, filename: string) {
+  return getFile('/project/get_segmentation_file?segmentation_id=' + segmentationId, filename)
 }

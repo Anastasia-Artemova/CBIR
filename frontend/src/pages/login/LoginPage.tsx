@@ -5,8 +5,8 @@ import './LoginPage.css'
 
 export function LoginPage() {
   const { login } = useAuth()
-  const [mode, setMode] = useState<'login' | 'register'>('login') // which form is shown
-  const [message, setMessage] = useState('') // e.g. "Account created"
+  const [mode, setMode] = useState<'login' | 'register'>('login') 
+  const [message, setMessage] = useState('') 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -29,7 +29,6 @@ export function LoginPage() {
     }
   }
 
-  // called by RegisterForm after the account was created
   function handleCreated(newUsername: string) {
     setUsername(newUsername)
     setPassword('')

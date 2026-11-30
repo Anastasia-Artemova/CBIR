@@ -22,6 +22,7 @@ export type QueryScan = {
   imageId: number 
   filename: string
   localScan: LocalScan | null 
+  mask: File | null 
   segmentation: SegmentationResult | null 
   radiomics: RadiomicsResult | null 
   featuresSaved: boolean 

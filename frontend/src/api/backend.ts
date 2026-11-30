@@ -49,3 +49,26 @@ export function postJson(path: string, body: object) {
 export function postForm(path: string, form: FormData) {
   return callBackend(path, { method: 'POST', body: form })
 }
+
+export async function getFile(path: string, filename: string): Promise<File> {
+  const token = getToken()
+  let response: Response
+  try {
+    response = await fetch(apiConfig.backendUrl + path, {
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    })
+  } catch {
+    throw new Error(`No answer from ${path}. Check that Tailscale is on.`)
+  }
+
+  if (response.status === 401) {
+    expireSession()
+    throw new Error('Your session has expired. Please sign in again.')
+  }
+  if (!response.ok) {
+    throw new Error(`${path} failed (error ${response.status}).`)
+  }
+
+  const blob = await response.blob()
+  return new File([blob], filename)
+}

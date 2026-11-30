@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DEFAULT_TOP_K, similaritySearch, type SimilarCase } from '../../api/pipeline'
 import { ScanViewer } from '../../viewer/ScanViewer'
 import type { QueryScan } from '../home/types'
+import { MatchViewer } from './MatchViewer'
 import { ResultsList } from './ResultsList'
 
 type Props = {
@@ -15,6 +16,7 @@ export function ResultsPage({ scan, onBack }: Props) {
   const [selected, setSelected] = useState(0)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
+  const [showMasks, setShowMasks] = useState(true)
 
   async function handleSearch() {
     if (scan === null || scan.segmentation === null) return
@@ -31,7 +33,7 @@ export function ResultsPage({ scan, onBack }: Props) {
   }
 
   const match = results !== null && results.length > 0 ? results[selected] : null
-  const ready = scan !== null && scan.segmentation !== null && scan.featuresSaved // page 2 is done
+  const ready = scan !== null && scan.segmentation !== null && scan.featuresSaved
 
   return (
     <div className="page">
@@ -92,30 +94,29 @@ export function ResultsPage({ scan, onBack }: Props) {
             <div>
               <p className="field-label">Query scan</p>
               <div className="small-viewer">
-                {scan !== null && scan.localScan !== null ? (
-                  <ScanViewer scan={scan.localScan} />
+                {results !== null && scan !== null && scan.localScan !== null ? (
+                  <ScanViewer scan={scan.localScan} mask={showMasks ? scan.mask : null} />
                 ) : (
                   <div className="empty-preview">
-                    {scan === null ? 'The query scan appears here.' : 'No preview: the scan is shown only if it was uploaded during this visit.'}
+                    {scan === null ? 'The query scan appears here.' : 'The query scan appears here after the search.'}
                   </div>
                 )}
               </div>
             </div>
             <div>
               <p className="field-label">Matched case</p>
-              <div className="empty-preview match-placeholder">
-                {match !== null ? (
-                  <>
-                    {match.xnat_file_name}
-                    <br />
-                    (stored in XNAT. Showing it here needs a backend endpoint that sends the file.)
-                  </>
-                ) : (
-                  'The selected match appears here.'
-                )}
-              </div>
+              {match !== null ? (
+                <div className="small-viewer">
+                  <MatchViewer match={match} showMask={showMasks} />
+                </div>
+              ) : (
+                <div className="empty-preview match-placeholder">The selected match appears here.</div>
+              )}
             </div>
           </div>
+          <label className="hint">
+            <input type="checkbox" checked={showMasks} onChange={(e) => setShowMasks(e.target.checked)} /> Show masks (green)
+          </label>
 
           <table className="feature-table">
             <thead>

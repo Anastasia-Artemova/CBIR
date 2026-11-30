@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FEATURE_NAMES } from '../../api/featureNames'
 import { extractRadiomics, runSegmentation } from '../../api/pipeline'
+import { downloadImageFile, downloadSegmentationFile } from '../../api/projects'
 import { ScanViewer } from '../../viewer/ScanViewer'
 import type { QueryScan } from '../home/types'
 
@@ -11,13 +12,58 @@ type Props = {
   onContinue: () => void
 }
 
-// PAGE 2: run segmentation + radiomic feature extraction on the query scan
+// PAGE 2
 export function ProcessPage({ scan, onUpdate, onBack, onContinue }: Props) {
   const [status, setStatus] = useState('')
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
 
+  const [showMask, setShowMask] = useState(true)
+  const [fileStatus, setFileStatus] = useState('')
+  const [fileError, setFileError] = useState('')
+
   const done = scan !== null && scan.featuresSaved
+  const segmentationId = scan !== null && scan.segmentation !== null ? scan.segmentation.segmentation_id : null
+
+  useEffect(() => {
+    if (scan === null) return
+    const current = scan
+    let cancelled = false
+
+    async function loadFiles() {
+      setFileError('')
+      try {
+        let updated = current
+        if (updated.localScan === null) {
+          setFileStatus('Loading the scan…')
+          const file = await downloadImageFile(current.imageId, current.filename)
+          if (cancelled) return
+          updated = { ...updated, localScan: { format: 'NIfTI', file: file } }
+          onUpdate(updated)
+        }
+        if (current.segmentation !== null && updated.mask === null) {
+          setFileStatus('Loading the segmentation mask…')
+          const file = await downloadSegmentationFile(
+            current.segmentation.segmentation_id,
+            current.segmentation.filename,
+          )
+          if (cancelled) return
+          updated = { ...updated, mask: file }
+          onUpdate(updated)
+        }
+        setFileStatus('')
+      } catch (err) {
+        if (cancelled) return
+        setFileStatus('')
+        setFileError(err instanceof Error ? err.message : 'Could not load the files.')
+      }
+    }
+
+    loadFiles()
+    return () => {
+      cancelled = true
+    }
+  }, [scan?.imageId, segmentationId])
 
   async function handleProcess() {
     if (scan === null) return
@@ -83,23 +129,21 @@ export function ProcessPage({ scan, onUpdate, onBack, onContinue }: Props) {
           <h2 className="card__title">Query scan with segmented mask</h2>
           <div className="small-viewer">
             {scan !== null && scan.localScan !== null ? (
-              <ScanViewer scan={scan.localScan} />
+              <ScanViewer scan={scan.localScan} mask={showMask ? scan.mask : null} />
             ) : (
-              <div className="empty-preview">
-                {scan === null
-                  ? 'The query scan appears here.'
-                  : 'No preview: the scan is shown only if it was uploaded during this visit.'}
-              </div>
+              <div className="empty-preview">{scan === null ? 'The query scan appears here.' : 'Loading…'}</div>
             )}
           </div>
-          {scan !== null && scan.segmentation !== null && (
-            <p className="hint">
-              Mask saved in XNAT as {scan.segmentation.filename}. (The backend has no endpoint that sends the mask
-              file yet, so it cannot be drawn on the scan.)
-            </p>
+          {fileStatus !== '' && <p className="hint">{fileStatus}</p>}
+          {fileError !== '' && <p className="form-error">{fileError}</p>}
+          {scan !== null && scan.mask !== null && (
+            <label className="hint">
+              <input type="checkbox" checked={showMask} onChange={(e) => setShowMask(e.target.checked)} /> Show mask
+              (green)
+            </label>
           )}
           {scan !== null && scan.segmentation === null && (
-            <p className="hint">The mask file name appears here after segmentation.</p>
+            <p className="hint">The mask appears here after segmentation.</p>
           )}
         </section>
 

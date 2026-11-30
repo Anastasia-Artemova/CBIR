@@ -22,6 +22,7 @@ export function ScanViewer({ scan, mask }: Props) {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState<string | null>(null)
   const [slice, setSlice] = useState({ index: 0, total: 0 })
+  const [maskInfo, setMaskInfo] = useState('')
 
   useEffect(() => {
     const element = elementRef.current
@@ -65,8 +66,22 @@ export function ScanViewer({ scan, mask }: Props) {
         await viewport.setStack(stack.imageIds, middle)
         if (cancelled) return
         if (mask) {
-          removeMask = await addMaskOverlay(viewportId, stack.imageIds, mask)
-          if (cancelled) return
+          const overlay = await addMaskOverlay(viewportId, stack.imageIds, mask)
+          if (cancelled) {
+            overlay.remove()
+            return
+          }
+          removeMask = overlay.remove
+          if (overlay.biggestSlice >= 0) await viewport.setImageIdIndex(overlay.biggestSlice)
+          if (overlay.maskSlices.length === 0) {
+            setMaskInfo('The mask is empty: no tumour was found in this scan.')
+          } else {
+            const first = overlay.maskSlices[0] + 1
+            const last = overlay.maskSlices[overlay.maskSlices.length - 1] + 1
+            setMaskInfo('Mask on slices ' + first + '–' + last)
+          }
+        } else {
+          setMaskInfo('')
         }
         viewport.render()
         onSliceChange()
@@ -104,6 +119,7 @@ export function ScanViewer({ scan, mask }: Props) {
       {state === 'ready' && slice.total > 0 && (
         <div className="scan-viewer__hud">
           Slice {slice.index + 1} / {slice.total}
+          {maskInfo !== '' && <> · {maskInfo}</>}
         </div>
       )}
     </div>

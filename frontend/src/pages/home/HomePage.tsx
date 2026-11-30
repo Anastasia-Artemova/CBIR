@@ -51,7 +51,7 @@ export function HomePage() {
         </button>
       </nav>
 
-      <main className="home home--full">
+      <main className="home">
         {/* all three pages stay on memory*/}
         <div hidden={page !== 'project'}>
           <ProjectPage

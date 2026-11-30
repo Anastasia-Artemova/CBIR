@@ -123,6 +123,8 @@ async function niftiImageIds(file: File): Promise<LoadedStack> {
 }
 
 // Draws a segmentation mask 
+let maskCounter = 0
+
 export async function addMaskOverlay(viewportId: string, scanImageIds: string[], maskFile: File) {
   const maskStack = await niftiImageIds(maskFile)
   if (maskStack.imageIds.length !== scanImageIds.length) {
@@ -133,15 +135,35 @@ export async function addMaskOverlay(viewportId: string, scanImageIds: string[],
   const labelmaps = imageLoader.createAndCacheDerivedLabelmapImages(scanImageIds)
 
   const maskImages = await Promise.all(maskStack.imageIds.map((id) => imageLoader.loadAndCacheImage(id)))
+  // copying the mask into the labelmap and count the tumour pixels on each slice
+  const pixelsPerSlice: number[] = []
   for (let i = 0; i < labelmaps.length; i++) {
     const from = maskImages[i].getPixelData()
     const to = labelmaps[i].getPixelData()
+    if (from.length !== to.length) {
+      maskStack.release()
+      throw new Error('The mask and the scan have a different image size.')
+    }
+    let count = 0
     for (let j = 0; j < to.length; j++) {
       to[j] = from[j] > 0 ? 1 : 0
+      count += to[j]
+    }
+    pixelsPerSlice.push(count)
+  }
+
+
+  const maskSlices: number[] = []
+  let biggestSlice = -1
+  for (let i = 0; i < pixelsPerSlice.length; i++) {
+    if (pixelsPerSlice[i] > 0) maskSlices.push(i)
+    if (pixelsPerSlice[i] > 0 && (biggestSlice === -1 || pixelsPerSlice[i] > pixelsPerSlice[biggestSlice])) {
+      biggestSlice = i
     }
   }
 
-  const segmentationId = 'mask-' + viewportId
+  maskCounter += 1
+  const segmentationId = 'mask-' + viewportId + '-' + maskCounter 
   segmentation.addSegmentations([
     {
       segmentationId: segmentationId,
@@ -152,9 +174,11 @@ export async function addMaskOverlay(viewportId: string, scanImageIds: string[],
     },
   ])
   await segmentation.addLabelmapRepresentationToViewport(viewportId, [{ segmentationId: segmentationId }])
+  segmentation.config.color.setSegmentIndexColor(viewportId, segmentationId, 1, [0, 200, 0, 255])
 
-  return () => {
+  const remove = () => {
     segmentation.removeSegmentation(segmentationId)
     maskStack.release()
   }
+  return { remove: remove, maskSlices: maskSlices, biggestSlice: biggestSlice }
 }

@@ -35,7 +35,7 @@ export function ProjectPage(props: Props) {
   const [scans, setScans] = useState<XnatItem[]>([])
   const [loadingScans, setLoadingScans] = useState(false)
   const [listError, setListError] = useState('')
-  const [pickingScan, setPickingScan] = useState('') // 
+  const [pickingScan, setPickingScan] = useState('') 
 
   const [chosenScan, setChosenScan] = useState<LocalScan | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -156,6 +156,7 @@ export function ProjectPage(props: Props) {
         imageId: image.image_id,
         filename: image.filename,
         localScan: localScan,
+        mask: null,
         segmentation: saved !== null ? { segmentation_id: saved.segmentation_id, filename: saved.filename } : null,
         radiomics: null,
         featuresSaved: saved !== null && saved.radiomics_extracted,
