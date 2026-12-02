@@ -12,6 +12,7 @@ import requests
 from auxilary import require_env, build_xnat_file_url
 from psycopg import sql
 from psycopg.types.json import Jsonb
+from time import perf_counter
 
 LOG = logging.getLogger("radiomics_retrieval")
 
@@ -321,6 +322,8 @@ def download_file(session, scan_url, scan_path):
 def extract_radiomics(conn, proxy, scan_name, segmentation_name, segmentation_id,
                       project, subject, experiment, scan,
                       image_resource, segmentation_resource):
+
+    start = perf_counter()
     
     extractor = featureextractor.RadiomicsFeatureExtractor()
 
@@ -360,6 +363,10 @@ def extract_radiomics(conn, proxy, scan_name, segmentation_name, segmentation_id
             "enabledFeatures": extractor.enabledFeatures
         }
 
+        LOG.info(f"Radiomics extraction elapsed time: {perf_counter() - start}")
+
+        start = perf_counter()
+
         radiomics_id, feature_vector = write_radiomics_to_db(
             conn,
             features,
@@ -368,9 +375,10 @@ def extract_radiomics(conn, proxy, scan_name, segmentation_name, segmentation_id
         )
 
         LOG.info(
-            "Radiomics extraction completed: ID=%d, dimensions=%d",
+            "Radiomics extraction completed: ID=%d, dimensions=%d; Elapsed time = %s",
             radiomics_id,
-            len(feature_vector)
+            len(feature_vector),
+            perf_counter() - start
         )
 
         return radiomics_id, feature_vector

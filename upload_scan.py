@@ -5,6 +5,12 @@ from auxilary import require_env
 import requests
 import logging
 from psycopg.types.json import Jsonb
+import nibabel as nib
+import numpy as np
+from scipy.ndimage import gaussian_filter
+import gzip
+from io import BytesIO
+from time import perf_counter
 
 LOG = logging.getLogger("image_upload")
 
@@ -47,8 +53,128 @@ def get_nifti_extension(filename):
 
     raise ValueError("Only NIfTI files are supported")
 
+
+def generate_preview(
+    image_file,
+    scan_url,
+    scan_id,
+    extension,
+    session,
+    factor: int = 3
+):
+    start = perf_counter()
+
+    LOG.info("Preview generation started", flush=True)
+
+    filename = f"volume-{scan_id}-preview.nii.gz"
+
+    image_file.file.seek(0)
+
+    if extension == ".nii.gz":
+        with gzip.GzipFile(
+            fileobj=image_file.file,
+            mode="rb"
+        ) as source:
+            raw_data = source.read()
+    else:
+        raw_data = image_file.file.read()
+
+    image_file.file.seek(0)
+
+    image = nib.Nifti1Image.from_bytes(raw_data)
+
+    affine = image.affine.copy()
+    units = image.header.get_xyzt_units()
+
+    data = image.get_fdata(
+        dtype=np.float32,
+        caching="unchanged"
+    ).copy() 
+
+    del raw_data
+    del image
+
+    if data.ndim != 3:
+        raise ValueError("Expected a 3D NIfTI volume")
+
+    gaussian_filter(
+        data,
+        sigma=(factor - 1) / 2,
+        output=data
+    )
+
+    preview = data[
+        ::factor,
+        ::factor,
+        ::factor
+    ].copy()
+
+    del data
+
+    if (
+        np.isfinite(preview).all()
+        and preview.min() >= -32768
+        and preview.max() <= 32767
+    ):
+        preview = np.rint(preview).astype(np.int16)
+
+    affine[:3, :3] *= factor
+
+    preview_image = nib.Nifti1Image(
+        preview,
+        affine
+    )
+
+    preview_image.header.set_xyzt_units(*units)
+
+    with BytesIO() as buffer:
+
+        with gzip.GzipFile(
+            fileobj=buffer,
+            mode="wb",
+            compresslevel=3
+        ) as compressed:
+
+            compressed.write(preview_image.to_bytes())
+
+        preview_size = buffer.tell()
+
+        buffer.seek(0)
+
+        LOG.info(
+            f"Preview size: {preview_size / 1e6:.2f} MB",
+            flush=True
+        )
+
+        file_url = (
+            f"{scan_url}/resources/NIFTI_PREVIEW/files/"
+            f"{quote(filename, safe='')}"
+        )
+
+        response = session.put(
+            file_url,
+            data=buffer,
+            headers={
+                "Content-Type": "application/octet-stream"
+            },
+            timeout=(30, 300)
+        )
+
+        response.raise_for_status()
+
+    LOG.info(
+        f"Total preview generation and upload: "
+        f"{perf_counter() - start:.3f}s",
+        flush=True
+    )
+
+    return filename
+
+
 def upload_scan(conn, image_file, project, project_id, user_id,
                 subject, experiment, proxy=None):
+    start = perf_counter()
+    LOG.info("Scan upload started")
     with conn.transaction():
         with conn.cursor() as cur:
             cur.execute("""
@@ -108,6 +234,23 @@ def upload_scan(conn, image_file, project, project_id, user_id,
 
         image_id = store_image_in_db(conn, project_id, project,
             subject, experiment, scan_id, filename, "NIFTI")
+
+        LOG.info(f"Scan upload finished, time elapsed: {perf_counter() - start}")
+
+        try:
+            generate_preview(
+                image_file,
+                scan_url,
+                scan_id,
+                extension,
+                session
+            )
+
+        except Exception:
+            LOG.exception(
+                "Failed to generate preview for image %s",
+                image_id
+            )
 
         LOG.info(
             "Uploaded %s to XNAT scan %s; database image ID: %d",
