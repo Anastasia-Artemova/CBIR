@@ -3,6 +3,7 @@ import logging
 import time
 from auxilary import require_env
 from psycopg.types.json import Jsonb
+from time import perf_counter
 
 LOG = logging.getLogger("segmentation")
 
@@ -95,6 +96,8 @@ def run_segmentation(
     segmentation_model_version="1.0",
     model_configuration=None,
 ):
+    start = perf_counter()
+    
     input_file_name = get_prediction_filename(input_file)
 
     prediction_file = f"{input_file_name}_Liver Tumor.nii.gz"
@@ -158,6 +161,10 @@ def run_segmentation(
             "segmentation_id": None
         }
 
+    LOG.info(f"Segmentation time: {perf_counter() - start}")
+
+    start = perf_counter()
+
     with conn.transaction():
         model_id = store_segmentation_model_to_db(
             conn, segmentation_model_name,
@@ -169,8 +176,8 @@ def run_segmentation(
         )
 
     LOG.info(
-        "Stored segmentation %s for image %s using model %s",
-        segmentation_id, image_id, model_id
+        "Stored segmentation %s for image %s using model %s; Elapsed time = %s",
+        segmentation_id, image_id, model_id, perf_counter() - start
     )
 
     return {
