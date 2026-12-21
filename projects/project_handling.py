@@ -596,7 +596,6 @@ def get_image_segmentations(
 )
 def get_image_file(
     image_id: int,
-    resolution: Literal["full", "preview"] = "full",
     conn: Connection = Depends(get_connection),
     current_user: dict = Depends(get_current_user)
 ):
@@ -606,17 +605,8 @@ def get_image_file(
         current_user["id"]
     )
 
-    if resolution == "preview":
-        resource = "NIFTI_PREVIEW"
-        if image["xnat_file_name"].endswith(".nii.gz"):
-            filename = image["xnat_file_name"][:-7] + "-preview.nii.gz"
-
-        elif image["xnat_file_name"].endswith(".nii"):
-            filename = image["xnat_file_name"][:-4] + "-preview.nii.gz"
-
-    else:
-        resource = image["xnat_resource_label"]
-        filename = image["xnat_file_name"]
+    resource = image["xnat_resource_label"]
+    filename = image["xnat_file_name"]
 
 
     return stream_xnat_file(
